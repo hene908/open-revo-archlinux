@@ -1,6 +1,7 @@
 # OpenRevo（Arch Linux 移植版）
 
 > **机械革命 / 同方（MECHREVO / TongFang）笔记本控制中心的 Linux 原生移植**
+> 移植自 [**faintonce/open-revo**](https://github.com/faintonce/open-revo) 的 [`dev` 分支](https://github.com/faintonce/open-revo/tree/dev)（v0.9.8）。
 > 前端界面与上游 **100% 一致**，后端把 Win32 / WMI / ACPI 驱动换成
 > **ec_sys + sysfs + hwmon + hidraw + NVML + evdev**。
 
@@ -12,6 +13,48 @@
 
 本项目由上游 [`open-revo`](https://github.com/faintonce/open-revo)（GPL-3.0）移植而来，
 遵循同一协议，**永久免费开源，严禁倒卖**。
+
+---
+
+## 📦 源码来源（重要）
+
+**本项目不是原创项目，是 [faintonce/open-revo](https://github.com/faintonce/open-revo) 的 Linux 移植版。**
+除后端硬件层（`hal/`）、命令适配层与打包脚本外，**前端界面、组件、样式、命令契约全部来自上游**，
+一行未改。
+
+| 项 | 值 |
+| :--- | :--- |
+| 上游仓库 | [**faintonce/open-revo**](https://github.com/faintonce/open-revo) |
+| 移植基线分支 | [`dev`](https://github.com/faintonce/open-revo/tree/dev) |
+| 基线版本 | `v0.9.8` |
+| 基线提交 | [`0b601f6`](https://github.com/faintonce/open-revo/commit/0b601f6aef402a6ea6f91bd79771b71b50c5611c)（2026-11-25） |
+| 本移植的工作副本 | [hene908/open-revo](https://github.com/hene908/open-revo)（上游 fork） |
+| 上游协议 | GPL-3.0-or-later（本仓库沿用） |
+
+### 上游相关入口
+
+- 主仓库：https://github.com/faintonce/open-revo
+- **dev 开发分支**（本移植的基线）：https://github.com/faintonce/open-revo/tree/dev
+- 上游发布页（含稳定版与预发布）：https://github.com/faintonce/open-revo/releases
+- 上游问题反馈：https://github.com/faintonce/open-revo/issues
+
+> **提 issue 前请先判断问题归属**：
+> 界面显示、交互逻辑、插件机制相关的问题请报到**上游**；
+> 只有「Linux 上硬件不工作」这类移植层问题才属于本仓库。
+
+### 本移植相对上游改了什么
+
+| 部分 | 来源 |
+| :--- | :--- |
+| `src/`（React 前端，70 个组件 / 23.6k 行） | **上游原样**，未改动 |
+| 233 个命令的名称与参数签名 | **上游原样**（必须保持一致，否则前端调不通） |
+| `src-tauri/src/hal/`（Linux 硬件层） | **本移植新写** |
+| `src-tauri/src/commands/`（命令实现） | 上游为 Windows 实现，本移植重写为 Linux 实现 |
+| `packaging/`、`scripts/`（PKGBUILD / systemd / udev） | **本移植新写** |
+| `src-tauri/config/models.json` | 取自上游发行版（30 个模具的出厂参数） |
+| `src-tauri/config/ec_registry.json` | 取自上游仓库 |
+
+上游若更新了前端或新增命令，本移植需要同步跟进 —— 见 [PORTING.md](PORTING.md) 的同步方法。
 
 ---
 
@@ -308,6 +351,15 @@ sudo pacman -S power-profiles-daemon
 
 ## 🙏 致谢
 
-- [faintonce/open-revo](https://github.com/faintonce/open-revo) —— 上游项目，全部前端与命令契约的来源
+**本项目的绝大部分工作成果属于上游作者，而不是本移植作者。**
+
+- [**faintonce/open-revo**](https://github.com/faintonce/open-revo) —— **上游项目**。
+  本移植的全部前端界面（70 个组件 / 23.6k 行）、233 个命令的名称与参数契约、
+  EC 寄存器表、机型库、插件机制，均直接取自上游
+  [`dev` 分支](https://github.com/faintonce/open-revo/tree/dev)。
+  没有上游就没有这个移植。
 - `ec-config` 插件的作者 —— EC 配置区映射表（Ghidra 反编译 + 实机双重确认）
 - Tauri / React / Rust 社区
+
+如果你觉得这个项目有用，**请优先去上游仓库点 Star**：
+https://github.com/faintonce/open-revo
