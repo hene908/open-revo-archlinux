@@ -1,0 +1,17 @@
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+.toolchain/
+*.log
+.DS_Store
+pkg/
+srcpkg/
+*.pkg.tar.zst
+
+# 本项目用 pnpm；npm 的 lockfile 会与之冲突
+package-lock.json
+
+# 本地测试产物
+window.png
+*.tmp

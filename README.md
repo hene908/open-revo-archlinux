@@ -1,0 +1,313 @@
+# OpenRevo（Arch Linux 移植版）
+
+> **机械革命 / 同方（MECHREVO / TongFang）笔记本控制中心的 Linux 原生移植**
+> 前端界面与上游 **100% 一致**，后端把 Win32 / WMI / ACPI 驱动换成
+> **ec_sys + sysfs + hwmon + hidraw + NVML + evdev**。
+
+> ### ⚠️ 本项目尚未完成彻底验证
+>
+> **目前只在一台机器上做过构建验证与静态检查，Linux 侧的功能全部没有在真机上跑过。**
+> 未经测试的包括但不限于：EC 读写、风扇曲线、键盘灯、全局热键、`ryzenadj` 写入、
+> 提权终端、显卡 MUX。请先读 [🧪 验证状态](#-验证状态设备与已验证范围)，再决定是否装到你的机器上。
+
+本项目由上游 [`open-revo`](https://github.com/faintonce/open-revo)（GPL-3.0）移植而来，
+遵循同一协议，**永久免费开源，严禁倒卖**。
+
+---
+
+## 🛡️ 严正声明：开源免费 · 严禁倒卖
+
+本仓库 **100% 免费开源**，代码全部公开，可自由查看、编译、修改。
+
+- 本软件 **从未授权任何形式的付费售卖**。如果你是在闲鱼、淘宝、QQ 群等渠道**花钱**买到的，**你被骗了**，请立即申请退款并向平台举报。
+- 禁止换皮改名、去除版权声明后作为闭源软件分发 —— 这违反 GPL-3.0。
+- 上游作者与本移植作者均**不提供任何付费版本**，也不存在"高级版""解锁版"。
+
+---
+
+## 🖥️ 界面预览
+
+界面是**直接复用上游的 React 前端**，一行没改，所以外观与上游完全一致。
+截图请见上游仓库的 [界面预览](https://github.com/faintonce/open-revo#%EF%B8%8F-界面预览)。
+
+> 本仓库暂未附截图 —— 因为移植版还没在任何 Linux 桌面上真正跑起来过，
+> 贴上游的截图会让人误以为"这里已经能跑成这样"，所以先不贴。
+> 等实机验证通过后会补上。
+
+---
+
+## 💡 为什么需要这个移植
+
+上游 OpenRevo 是 Windows 上的 Tauri v2 + Rust 控制中心，靠厂商 ACPI 驱动和 WMI 邮箱
+读写嵌入式控制器（EC），实现功耗墙、风扇曲线、键盘 RGB、电池养护等控制。
+
+**Linux 上这些 Windows 驱动一个都没有**，但内核提供了等价（甚至更标准）的接口。
+移植的核心工作就是把「驱动调用」逐一映射到「Linux 子系统」：
+
+| 能力 | Windows 通道 | Linux 通道（本移植） |
+| :--- | :--- | :--- |
+| 功耗模式 | ACPI 驱动 IOCTL | `power-profiles-daemon` → `platform_profile` |
+| CPU 功耗墙 | EC 寄存器 PL1/PL2 | Intel: RAPL；**AMD: `ryzenadj`** |
+| 电池充电上限 | EC 寄存器 | `charge_control_end_threshold` |
+| 风扇转速 | EC 风扇表 | hwmon `fan*_input` / EC 风扇表 |
+| 键盘 RGB | ITE 厂商 HID | hidraw（ITE 8291）**或 EC 寄存器** |
+| GPU 遥测 / 功耗 | NVAPI | `nvidia-smi` / NVML |
+| 屏幕亮度 | WMI 亮度接口 | `/sys/class/backlight` |
+| 刷新率 | Win32 Display API | `xrandr` |
+| 全局热键 | `WH_KEYBOARD_LL` 钩子 | evdev `/dev/input/event*` |
+| 自启动 | 注册表 Run | XDG `~/.config/autostart` |
+| 托盘 | `Shell_NotifyIcon` | Tauri tray（libayatana-appindicator） |
+| 显卡 MUX | EC 私有协议 | `supergfxctl` / `envycontrol`（**都有局限**） |
+| 水冷机 BLE | WinRT GATT | BlueZ（需机型 UUID） |
+
+完整逐条映射、能力边界与机型适配方法见 **[PORTING.md](PORTING.md)**。
+
+---
+
+## ✨ 功能状态
+
+图例：✅ 可用 ｜ ⚠️ 有条件 ｜ ❌ 不可用 / 未实现
+
+| 模块 | 状态 | 说明 |
+| :--- | :--- | :--- |
+| 实时遥测（温度 / 频率 / 功耗 / 风扇） | ✅ | hwmon + RAPL/amdgpu + nvidia-smi |
+| 功耗模式切换 | ✅ | `power-profiles-daemon` / `platform_profile` |
+| CPU PL1/PL2 调校 | ✅ | Intel 走 RAPL；**AMD 走 `ryzenadj`**（安装脚本自动装） |
+| 电池充电阈值 | ✅ | sysfs `charge_control_end_threshold` |
+| 屏幕亮度 / 刷新率 | ✅ | backlight + xrandr |
+| 键盘 RGB（单区） | ✅ | hidraw ITE 8291 **或 EC 寄存器通道**，自动路由 |
+| 四分区 / 逐键灯效 | ⚠️ | 仅四分区机型，且包格式因模具而异 |
+| 风扇曲线（EC 表） | ⚠️ | 协议已完整实现，**需配置机型的 EC bank 寄存器** |
+| GPU 功耗上限 | ⚠️ | 自动拉起终端授权（`sudo`），详见 FAQ |
+| GPU 核心/显存超频 | ❌ | 未实现（50 系风险高） |
+| 显卡 MUX 切换 | ⚠️ | 双后端，但同方模具**没有工具能切真 MUX**，见 [VERIFY.md](VERIFY.md) §4 |
+| 外置水冷机 | ❌ | 扫描可用，GATT 指令未配置 |
+| BIOS 高级菜单 / NVRAM | ❌ | 明确不提供，直写 NVRAM 风险过高 |
+| MiniLED 局域控光 | ❌ | 厂商私有 ACPI |
+| 屏幕 ICC 校色 | ❌ | 未接入，建议用 `colord` |
+| 插件 / 监听器 / 热键注册 | ✅ | 存储 + evdev 派发 |
+
+> 完整的逐项核查（含依据与实测数据）见 **[VERIFY.md](VERIFY.md)**。
+
+---
+
+## 🏗️ 架构
+
+```
+┌──────────────────────────────────────────────────────┐
+│  前端（React + TypeScript）—— 与上游逐字节一致         │
+│  70 个组件 · 23.6k 行 · 跑在 WebView 里                 │
+└───────────────────────┬──────────────────────────────┘
+                        │ Tauri IPC（JSON，233 个命令）
+┌───────────────────────┴──────────────────────────────┐
+│  后端（Rust）—— 本移植的全部工作量                     │
+│  ┌────────────────────────────────────────────────┐  │
+│  │ commands/   233 个命令，与上游同名同参            │  │
+│  ├────────────────────────────────────────────────┤  │
+│  │ hal/        Linux 硬件抽象层                     │  │
+│  │  ec.rs      ec_sys 直读直写 + bank 映射          │  │
+│  │  ec_rgb.rs  EC 单区灯控（同方原生通道）           │  │
+│  │  fan.rs     EC RAM 风扇表（96 字节 + 锁存时序）   │  │
+│  │  elevate.rs 提权：自建终端 + sudo 授权            │  │
+│  │  modeldb.rs 机型库（出厂瓦数 / 键盘 / MUX 能力）  │  │
+│  │  gpumux.rs  MUX 双后端（supergfxctl / envycontrol）│ │
+│  │  hwmon.rs   温度 / 风扇 / 频率 / RAPL 采样        │  │
+│  │  sysfs.rs   电池 / 背光 / platform_profile        │  │
+│  │  gpu.rs     nvidia-smi 遥测与功耗                 │  │
+│  │  hotkeys.rs evdev 全局热键                       │  │
+│  │  cooler.rs  水冷机 BLE                           │  │
+│  └────────────────────────────────────────────────┘  │
+└───────────────────────┬──────────────────────────────┘
+                        │ 系统调用 / 文件读写
+┌───────────────────────┴──────────────────────────────┐
+│  Linux 内核接口                                       │
+│  ec_sys · sysfs · hwmon · hidraw · evdev · DRM        │
+└──────────────────────────────────────────────────────┘
+```
+
+---
+
+## 🛠️ 技术栈与目录
+
+| 层 | 技术 |
+| :--- | :--- |
+| 界面 | TypeScript 5.6 + React 18 + Vite 5 + lucide-react |
+| 后端 | Rust（edition 2021）+ Tauri 2 + serde |
+| 打包 | Bash（PKGBUILD / systemd / udev / 安装脚本） |
+| 数据 | JSON（EC 寄存器表、机型库） |
+
+```
+open-revo-archlinux/
+├── src/                        # React 前端（与上游一致，零改动）
+├── src-tauri/
+│   ├── config/
+│   │   ├── ec_registry.json    # EC 寄存器表（编译期嵌入）
+│   │   └── models.json         # 机型库，30 个模具的出厂参数
+│   └── src/
+│       ├── lib.rs              # 入口：窗口 / 托盘 / 单实例 / 命令注册
+│       ├── state.rs            # 全局状态 + XDG 配置持久化
+│       ├── hal/                # Linux 硬件抽象层
+│       └── commands/           # 233 个 Tauri 命令
+├── packaging/                  # PKGBUILD / .desktop / udev / systemd / 权限脚本
+├── scripts/                    # 安装、MUX 工具、EC 快照
+├── VERIFY.md                   # 实机核查报告（必读）
+└── PORTING.md                  # 逐条移植对照与技术细节
+```
+
+---
+
+## 🚀 快速上手
+
+### 方式 A：一键安装（推荐）
+
+```bash
+git clone https://github.com/<你的用户名>/open-revo-archlinux.git
+cd open-revo-archlinux
+sudo ./scripts/install-arch.sh
+```
+
+脚本会装依赖、构建、安装到 `/usr/local`、配置 udev 与 systemd 权限服务。
+
+### 方式 B：打包安装（pacman 管理）
+
+```bash
+cp packaging/PKGBUILD .
+makepkg -si
+```
+
+### 方式 C：开发调试
+
+```bash
+pnpm install
+pnpm tauri dev
+```
+
+### ⚠️ 手动编译必须带 `--features custom-protocol`
+
+```bash
+cd src-tauri
+cargo build --release --features custom-protocol
+```
+
+**不能省。** 缺了这个特性，`tauri-build` 会把应用判定为 dev 模式：
+前端资源不嵌入二进制，运行时去找 `localhost:1420`，结果是**窗口一片空白**。
+`tauri build` 会自动带上，直接用 `cargo build` 才会踩。
+
+排查：看 `~/.local/share/open-revo/boot.log`，正常应有三行：
+
+```
+[APP_START]      后端启动
+[WINDOW_CREATED] 主窗口已创建
+[FRONTEND_READY] 前端已挂载，IPC 可用
+```
+
+只有前两行 = 前端没加载，八成就是这个特性没开。
+
+### 首次配置
+
+```bash
+# 1) 放行 EC / 背光 / 电池阈值 / RAPL 节点
+sudo systemctl enable --now open-revo-ec-perms.service
+
+# 2) 加入权限组（重新登录生效）
+sudo usermod -aG open-revo,input "$USER"
+
+# 3) 推荐：功耗模式走 power-profiles-daemon
+sudo pacman -S power-profiles-daemon
+```
+
+---
+
+## 🧪 验证状态（设备与已验证范围）
+
+### 测试设备
+
+| 项 | 值 |
+| :--- | :--- |
+| 厂商 / 型号 | MECHREVO / `JIAOLONG Series` |
+| 主板 | `JIAOLONG Series-X6xR55xK-B2` |
+| BIOS | `N.1.49MRO58` |
+| CPU | AMD Ryzen 9 8945HX with Radeon Graphics |
+| 内存 | 31 GB |
+| 独显 | NVIDIA GeForce RTX 5070 Laptop GPU |
+| 核显 | AMD Radeon 610M |
+| 屏幕 | 1920 × 1200 |
+| 硬盘 | KINGSTON SNVS500GB / YMTC PC41Q-1TB |
+| 测试时系统 | Microsoft Windows 11 专业版（10.0.26300） |
+
+> **注意：测试是在 Windows 上做的。** 这台机器目前只装了 Windows，
+> 没有 Linux 环境（WSL 被安全策略禁用，虚拟化未开启），所以**没有产出过任何 Linux 二进制**。
+
+### 已经验证过的（可复现）
+
+| 项目 | 结果 |
+| :--- | :--- |
+| Rust 编译（`cargo check --all-targets`） | **0 error / 0 warning** |
+| 前端类型检查（`tsc --noEmit`） | **0 error** |
+| 前端打包（`vite build`） | 成功，JS 668 KB / CSS 68 KB |
+| 命令完整性 | 233 定义 / 233 注册，无重复无遗漏 |
+| 前端 IPC 契约 | 173 个 `invoke` 名，全部有实现 |
+| Shell 脚本语法 | 4 个全部通过 `bash -n` |
+| 配置文件 | 全项目 JSON 均可解析 |
+| **Windows 构建实跑** | 进程启动、窗口创建、**前端挂载成功，IPC 打通（2654 ms）** |
+| 提权脚本逻辑 | 生成的 shell 脚本通过 `sh -n`，取消/确认两条分支实测 |
+
+### 完全没验证过的（Linux 专有路径）
+
+**以下全部是「代码写了、能编译、逻辑推演过，但从没在 Linux 上运行过」：**
+
+1. EC 读写（`ec_sys`、bank 映射、扩展地址）
+2. 风扇曲线写入（96 字节表 + 锁存时序）
+3. 键盘灯（hidraw 报文 / EC 寄存器两条通道）
+4. 全局热键（evdev 事件解析）
+5. `ryzenadj` 功耗墙写入
+6. 提权终端拉起（`xterm` / `alacritty` / `kitty` 等适配）
+7. 显卡 MUX 切换（两个后端）
+8. 电池阈值、`platform_profile`、背光节点是否存在于目标机型
+9. 托盘图标、单实例锁、XDG 自启动
+10. 整个程序在 Arch 上的构建（`PKGBUILD` 从未真正跑过 `makepkg`）
+
+### 已知的功能缺口
+
+- **同方模具的 MUX 无法在 Linux 切换** —— 固件支持三模，但没有工具能切（详见 VERIFY.md）
+- **风扇曲线需要机型专属的 EC bank 寄存器**，未实测出偏移前不可用
+- **AMD 功耗墙依赖 `ryzenadj` + `ryzen_smu` 内核模块**，装不上就不可用
+
+---
+
+## 📜 开源协议
+
+[GPL-3.0-or-later](LICENSE)。上游 `open-revo` 同为 GPL-3.0，本移植沿用同一协议。
+
+这意味着：可以自由使用、修改、分发，但**分发衍生作品时必须同样开源**，且保留版权声明。
+禁止闭源换皮。
+
+---
+
+## ⚠️ 免责声明
+
+1. **本软件为非官方移植，与机械革命 / 同方 / NVIDIA 无任何关联。**
+2. **尚未完成彻底验证。** 仅在上述单台设备上做过构建与静态检查，Linux 功能未经真机运行。因使用本软件造成的**任何硬件损坏、数据丢失、系统无法启动**，作者不承担责任。
+3. 涉及 **EC 寄存器写入、风扇曲线、功耗墙、显卡 MUX** 的操作具有风险。写错寄存器可能导致风扇失控、黑屏、无法开机（需拔电池放电）。**请自行承担风险，操作前先备份、先小步验证。**
+4. 调整功耗与风扇前请确认散热能力，长时间超限运行可能缩短硬件寿命。
+5. 本项目**不提供任何形式的担保**，包括但不限于适销性与特定用途适用性。
+
+**如果你不确定自己在做什么，请不要使用本软件。**
+
+---
+
+## 📚 文档导航
+
+| 文档 | 内容 |
+| :--- | :--- |
+| [VERIFY.md](VERIFY.md) | 实机核查报告：逐功能可行性、EC 地址表交叉验证、修复记录 |
+| [PORTING.md](PORTING.md) | 逐条移植对照、协议细节、机型适配指南 |
+| [上游仓库](https://github.com/faintonce/open-revo) | 原始 Windows 版本、插件生态、界面截图 |
+
+---
+
+## 🙏 致谢
+
+- [faintonce/open-revo](https://github.com/faintonce/open-revo) —— 上游项目，全部前端与命令契约的来源
+- `ec-config` 插件的作者 —— EC 配置区映射表（Ghidra 反编译 + 实机双重确认）
+- Tauri / React / Rust 社区

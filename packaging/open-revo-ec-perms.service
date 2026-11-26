@@ -1,0 +1,13 @@
+[Unit]
+Description=OpenRevo hardware access permissions (ec_sys / platform_profile / RAPL)
+After=systemd-modules-load.service local-fs.target
+Wants=systemd-modules-load.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# 逻辑放在脚本里：避免 systemd 对 Exec 行里的 $VAR 做变量展开把 shell 变量吞掉
+ExecStart=/usr/lib/open-revo/open-revo-perms.sh
+
+[Install]
+WantedBy=multi-user.target

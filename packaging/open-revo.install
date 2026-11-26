@@ -1,0 +1,32 @@
+post_install() {
+  getent group open-revo >/dev/null || groupadd -r open-revo
+  echo ">> 如需 EC 直写（功耗墙 / 风扇曲线 / 键盘灯），请把用户加入 open-revo 组："
+  echo "   sudo usermod -aG open-revo,input \$USER   # 重新登录生效"
+  echo ">> 启用 EC 权限服务："
+  echo "   sudo systemctl enable --now open-revo-ec-perms.service"
+  udevadm control --reload-rules 2>/dev/null || true
+  udevadm trigger 2>/dev/null || true
+
+  # 显卡 MUX：Linux 无法像 Windows 那样直写 EC 状态位，必须借助用户态工具
+  if command -v supergfxctl >/dev/null 2>&1; then
+    echo ">> 检测到 supergfxctl，启用 MUX 守护进程："
+    systemctl enable --now supergfxd.service 2>/dev/null \
+      && echo "   已启动 supergfxd.service" \
+      || echo "   启动失败，请检查： journalctl -u supergfxd -n 50"
+  elif command -v envycontrol >/dev/null 2>&1; then
+    echo ">> 检测到 envycontrol（仅 PRIME 卸载，非真 MUX 直连）"
+  else
+    echo ">> 未安装显卡 MUX 切换工具，显卡模式页将无法切换。安装（需 AUR）："
+    echo "   paru -S supergfxctl && sudo systemctl enable --now supergfxd.service"
+    echo "   或运行： sudo /usr/lib/open-revo/install-gpu-mux.sh"
+  fi
+  echo ">> 注意：MUX 切换后必须重启才生效，切换期间请接电源。"
+}
+
+post_upgrade() {
+  post_install
+}
+
+post_remove() {
+  groupdel open-revo 2>/dev/null || true
+}

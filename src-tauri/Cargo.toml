@@ -1,0 +1,45 @@
+[package]
+name = "open-revo"
+version = "0.9.8"
+description = "OpenRevo Linux Port — Mechrevo / Tongfang laptop control center for Arch Linux"
+license = "GPL-3.0-or-later"
+edition = "2021"
+default-run = "open-revo"
+
+[lib]
+name = "open_revo_lib"
+crate-type = ["rlib"]
+
+[[bin]]
+name = "open-revo"
+path = "src/main.rs"
+
+[features]
+# ⚠️ 生产构建必须启用，否则窗口是空白的。
+#
+# tauri-build 的 is_dev() 读 `DEP_TAURI_DEV`，而它等于「tauri crate 是否缺少
+# custom-protocol 特性」。缺了这个特性，整个应用会被判定为 dev 模式：
+# 前端资源**不会嵌入二进制**，运行时去找 devUrl（localhost:1420），
+# 结果就是主窗口一片空白、前端连 IPC 都不会发起。
+#
+# `tauri build` 会自动带上这个特性，但直接 `cargo build --release` 不会 ——
+# 所以 PKGBUILD / install-arch.sh 里必须显式加 `--features custom-protocol`。
+custom-protocol = ["tauri/custom-protocol"]
+
+[build-dependencies]
+tauri-build = { version = "2.0.0", features = [] }
+
+[dependencies]
+tauri = { version = "2.0.0", features = ["tray-icon", "image-png"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+parking_lot = "0.12"
+libc = "0.2"
+dirs = "5.0"
+
+[profile.release]
+opt-level = "z"
+lto = "thin"
+codegen-units = 16
+panic = "abort"
+strip = true

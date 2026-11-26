@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=OpenRevo
+GenericName=Mechrevo Control Center
+Comment=Mechrevo / Tongfang 笔记本控制台（Linux 移植版）
+Exec=open-revo
+Icon=open-revo
+Terminal=false
+Categories=System;Settings;HardwareSettings;
+Keywords=mechrevo;tongfang;fan;power;rgb;control;
+StartupWMClass=open-revo
+StartupNotify=false

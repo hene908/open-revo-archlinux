@@ -1,0 +1,64 @@
+# Maintainer: OpenRevo Linux Port
+# 用法：把本文件复制到项目根目录后执行
+#   cp packaging/PKGBUILD . && makepkg -si
+pkgname=open-revo
+pkgver=0.9.8
+pkgrel=1
+pkgdesc="Mechrevo / Tongfang 笔记本控制台（Linux / Arch 移植版）"
+arch=('x86_64' 'aarch64')
+url="https://github.com/faintonce/open-revo"
+license=('GPL-3.0-or-later')
+depends=(
+  'gtk3'
+  'webkit2gtk-4.1'
+  'libayatana-appindicator'
+  'librsvg'
+  'libxcb'
+)
+makedepends=('rust' 'nodejs' 'pnpm' 'git')
+optdepends=(
+  'ryzenadj: AMD 平台 CPU 功耗墙（PL1/PL2，需 ryzen_smu 模块；AUR）'
+  'supergfxctl: 显卡 MUX 切换（真独显直连，推荐；AUR）'
+  'envycontrol: 显卡 MUX 切换备选（仅 PRIME 卸载，非真 MUX；AUR）'
+  'nvidia-utils: NVIDIA 显卡遥测与功耗上限'
+  'power-profiles-daemon: 普通用户切换功耗模式'
+  'bluez-utils: 外置水冷机 BLE 扫描'
+  'xorg-xrandr: 刷新率 / 屏幕旋转（X11）'
+  'xorg-xset: 关闭屏幕'
+  'wl-clipboard: Wayland 剪贴板'
+)
+install="$pkgname.install"
+options=('!strip')
+
+# 本地构建：源码即当前目录
+source=()
+sha256sums=()
+
+build() {
+  cd "$startdir"
+  export TAURI_SKIP_DEVSERVER_CHECK=1
+  pnpm install --frozen-lockfile 2>/dev/null || pnpm install
+  pnpm build
+  # --features custom-protocol 不能省：缺了它 tauri 会被判定为 dev 模式，
+  # 前端资源不会嵌入二进制，装出来的程序窗口是空白的。
+  cargo build --release --features custom-protocol \
+    --manifest-path src-tauri/Cargo.toml --locked 2>/dev/null \
+    || cargo build --release --features custom-protocol \
+    --manifest-path src-tauri/Cargo.toml
+}
+
+package() {
+  install -Dm755 "$startdir/src-tauri/target/release/open-revo" "$pkgdir/usr/bin/open-revo"
+  install -Dm644 "$startdir/packaging/open-revo.desktop" "$pkgdir/usr/share/applications/open-revo.desktop"
+  install -Dm644 "$startdir/src-tauri/icons/128x128.png" "$pkgdir/usr/share/pixmaps/open-revo.png"
+  install -Dm644 "$startdir/packaging/99-open-revo.rules" "$pkgdir/usr/lib/udev/rules.d/99-open-revo.rules"
+  install -Dm644 "$startdir/packaging/open-revo-ec.conf" "$pkgdir/usr/lib/modprobe.d/open-revo-ec.conf"
+  install -Dm644 "$startdir/packaging/open-revo-ec-perms.service" "$pkgdir/usr/lib/systemd/system/open-revo-ec-perms.service"
+  install -Dm755 "$startdir/packaging/open-revo-perms.sh" "$pkgdir/usr/lib/open-revo/open-revo-perms.sh"
+  install -Dm644 "$startdir/packaging/open-revo.service" "$pkgdir/usr/lib/systemd/user/open-revo.service"
+  # 辅助脚本：MUX 工具安装器 / EC 只读快照
+  install -Dm755 "$startdir/scripts/install-gpu-mux.sh" "$pkgdir/usr/lib/open-revo/install-gpu-mux.sh"
+  install -Dm755 "$startdir/scripts/ec-dump.sh" "$pkgdir/usr/lib/open-revo/ec-dump.sh"
+  install -Dm644 "$startdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 "$startdir/README.md" "$pkgdir/usr/share/doc/$pkgname/README.md"
+}

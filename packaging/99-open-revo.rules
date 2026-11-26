@@ -1,0 +1,19 @@
+# OpenRevo Linux — udev 权限规则
+#
+# 注意：/sys/firmware/acpi/platform_profile 不挂在任何 udev 设备子系统下
+# （它没有 uevent），所以无法用 udev 规则改权限。那部分由
+# open-revo-ec-perms.service 在开机时 chgrp/chmod 完成。
+
+# ITE 8291 / 8295 键盘灯控（hidraw）
+# 048d:6004 = ITE 8291（单区 / 四区），048d:ce00 = 新一代 ITE
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="048d", ATTRS{idProduct}=="6004", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="048d", ATTRS{idProduct}=="ce00", MODE="0660", TAG+="uaccess"
+
+# 全局热键监听（evdev），授予当前会话用户读权限
+SUBSYSTEM=="input", KERNEL=="event*", TAG+="uaccess"
+
+# 背光（部分内核默认 root-only）
+ACTION=="add", SUBSYSTEM=="backlight", RUN+="/bin/chgrp video /sys/class/backlight/%k/brightness", RUN+="/bin/chmod g+w /sys/class/backlight/%k/brightness"
+
+# 电池充电阈值：节点可能晚于 add 事件出现，用 sh -c 兜底并忽略失败
+ACTION=="add", SUBSYSTEM=="power_supply", ATTR{type}=="Battery", RUN+="/bin/sh -c 'chgrp open-revo /sys/class/power_supply/%k/charge_control_end_threshold 2>/dev/null; chmod g+w /sys/class/power_supply/%k/charge_control_end_threshold 2>/dev/null'"
