@@ -11,6 +11,8 @@
 > 未经测试的包括但不限于：EC 读写、风扇曲线、键盘灯、全局热键、`ryzenadj` 写入、
 > 提权终端、显卡 MUX。请先读 [🧪 验证状态](#-验证状态设备与已验证范围)，再决定是否装到你的机器上。
 
+**📥 [安装教程 INSTALL.md](INSTALL.md)** ｜ 📦 [源码来源](#-源码来源重要) ｜ ✨ [功能状态](#-功能状态) ｜ 🧪 [验证状态](#-验证状态设备与已验证范围) ｜ 🏗️ [架构](#-架构)
+
 本项目由上游 [`open-revo`](https://github.com/faintonce/open-revo)（GPL-3.0）移植而来，
 遵循同一协议，**永久免费开源，严禁倒卖**。
 
@@ -201,62 +203,31 @@ open-revo-archlinux/
 
 ## 🚀 快速上手
 
-### 方式 A：一键安装（推荐）
+> ### 📥 完整安装教程 → **[INSTALL.md](INSTALL.md)**
+>
+> 系统要求 · 三种安装方式 · 首次配置 · 可选依赖 · 验证方法 · 升级卸载 · 常见问题排查
+>
+> 安装步骤如有更新**只改那一份文档**，本 README 无需变动。
+
+最短路径（Arch Linux）：
 
 ```bash
-git clone https://github.com/<你的用户名>/open-revo-archlinux.git
+git clone https://github.com/hene908/open-revo-archlinux.git
 cd open-revo-archlinux
 sudo ./scripts/install-arch.sh
 ```
 
-脚本会装依赖、构建、安装到 `/usr/local`、配置 udev 与 systemd 权限服务。
-
-### 方式 B：打包安装（pacman 管理）
+装完**必做**两步：
 
 ```bash
-cp packaging/PKGBUILD .
-makepkg -si
+sudo systemctl enable --now open-revo-ec-perms.service   # 放行 EC / 背光 / RAPL 节点
+sudo usermod -aG open-revo,input "$USER"                 # 重新登录后生效
 ```
 
-### 方式 C：开发调试
+**手动编译必须带 `--features custom-protocol`**，否则窗口全白（原因见 [INSTALL.md](INSTALL.md)）：
 
 ```bash
-pnpm install
-pnpm tauri dev
-```
-
-### ⚠️ 手动编译必须带 `--features custom-protocol`
-
-```bash
-cd src-tauri
-cargo build --release --features custom-protocol
-```
-
-**不能省。** 缺了这个特性，`tauri-build` 会把应用判定为 dev 模式：
-前端资源不嵌入二进制，运行时去找 `localhost:1420`，结果是**窗口一片空白**。
-`tauri build` 会自动带上，直接用 `cargo build` 才会踩。
-
-排查：看 `~/.local/share/open-revo/boot.log`，正常应有三行：
-
-```
-[APP_START]      后端启动
-[WINDOW_CREATED] 主窗口已创建
-[FRONTEND_READY] 前端已挂载，IPC 可用
-```
-
-只有前两行 = 前端没加载，八成就是这个特性没开。
-
-### 首次配置
-
-```bash
-# 1) 放行 EC / 背光 / 电池阈值 / RAPL 节点
-sudo systemctl enable --now open-revo-ec-perms.service
-
-# 2) 加入权限组（重新登录生效）
-sudo usermod -aG open-revo,input "$USER"
-
-# 3) 推荐：功耗模式走 power-profiles-daemon
-sudo pacman -S power-profiles-daemon
+cd src-tauri && cargo build --release --features custom-protocol
 ```
 
 ---
@@ -343,6 +314,7 @@ sudo pacman -S power-profiles-daemon
 
 | 文档 | 内容 |
 | :--- | :--- |
+| [**INSTALL.md**](INSTALL.md) | **安装教程**：系统要求、三种安装方式、首次配置、验证、升级卸载、排错 |
 | [VERIFY.md](VERIFY.md) | 实机核查报告：逐功能可行性、EC 地址表交叉验证、修复记录 |
 | [PORTING.md](PORTING.md) | 逐条移植对照、协议细节、机型适配指南 |
 | [上游仓库](https://github.com/faintonce/open-revo) | 原始 Windows 版本、插件生态、界面截图 |
