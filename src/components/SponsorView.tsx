@@ -238,7 +238,7 @@ export const SponsorView: React.FC = () => {
               justifyContent: 'center',
               maxWidth: '240px',
               width: '100%',
-              aspectRatio: '1/1',
+              aspectRatio: '390/417',
               overflow: 'hidden',
             }}
           >
@@ -319,7 +319,7 @@ export const SponsorView: React.FC = () => {
               justifyContent: 'center',
               maxWidth: '240px',
               width: '100%',
-              aspectRatio: '1/1',
+              aspectRatio: '390/417',
               overflow: 'hidden',
             }}
           >

@@ -29,7 +29,7 @@
 | 上游仓库 | [**faintonce/open-revo**](https://github.com/faintonce/open-revo) |
 | 移植基线分支 | [`dev`](https://github.com/faintonce/open-revo/tree/dev) |
 | 基线版本 | `v0.9.8` |
-| 基线提交 | [`0b601f6`](https://github.com/faintonce/open-revo/commit/0b601f6aef402a6ea6f91bd79771b71b50c5611c)（2026-11-25） |
+| 基线提交 | [`a5501b6`](https://github.com/faintonce/open-revo/commit/a5501b61768efba82275ce2bfa3068146ea08711)（2026-11-27，同步上游赞助页修复） |
 | 本移植的工作副本 | [hene908/open-revo](https://github.com/hene908/open-revo)（上游 fork） |
 | 上游协议 | GPL-3.0-or-later（本仓库沿用） |
 

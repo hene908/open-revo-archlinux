@@ -393,6 +393,8 @@ GPU 功耗上限的调节走 `apply_live_custom_tweak`，而前端是**拖动时
 | `system/shortcuts`（Win32 钩子） | `hal/hotkeys.rs` | evdev |
 | `system/autostart.rs`（注册表） | `hal/autostart.rs` | XDG |
 | `system/osd_window.rs`（独立进程） | `commands/system.rs` 事件广播 | 简化为事件 |
+| `src-tauri/crates/openrevo-main/ui/assets/sponsor/*` | `src/assets/sponsor/*` | 上游把二维码挪到 Slint/React 共享目录；本移植只有 React 一套 UI，保留在 `src/assets/` 下更简单 |
+| `latest.json` / `preview.json`（更新清单） | 不引入 | 本移植走 AUR / 包管理器分发，内置更新器是刻意的空实现（`check_for_updates_cmd` 恒返回 `has_update: false`），避免覆盖 pacman 管理的文件 |
 
 ---
 
@@ -409,3 +411,60 @@ gtk3  webkit2gtk-4.1  libayatana-appindicator  librsvg  libxcb
 运行期「强烈建议」（由 `scripts/install-gpu-mux.sh` 自动安装）：
 `supergfxctl` + `supergfxd.service`（真 MUX 切换）、`envycontrol`（备选，仅 PRIME）。
 二者在 Arch 均属 AUR，因此 PKGBUILD 只列为 `optdepends`，不阻断 `makepkg`。
+
+---
+
+## 8. 如何同步上游更新
+
+上游在 `dev` 分支持续迭代。同步流程如下（本移植按此做过一次，见 CHANGELOG 记录）。
+
+### 1) 拉取并看清范围
+
+```bash
+cd ~/Documents/GitHub/open-revo        # 上游克隆（fork）
+git fetch origin
+git log --oneline <基线commit>..origin/dev        # 有哪些新提交
+git diff --stat  <基线commit>..origin/dev         # 改了哪些文件
+```
+
+### 2) 按类型分流
+
+| 改动位置 | 处理方式 |
+| :--- | :--- |
+| `src/**`（React 前端） | **可以直接搬**，本移植未改动前端 |
+| `src-tauri/config/*.json` | 可以直接搬（寄存器表 / 机型库） |
+| `crates/**`（Rust 后端） | **不能直接搬**，需按 §2 的映射表重写为 Linux 实现 |
+| `README*` / `CHANGELOG` | 不搬（本移植有自己的文档） |
+| `latest.json` / `preview.json` | 不搬（见 §6 差异清单） |
+| `*.slint`（Slint UI） | 不搬（本移植用 React） |
+
+### 3) 前端改动落地
+
+```bash
+# 逐文件确认差异后再覆盖，不要整目录 cp
+git diff <基线commit>..origin/dev -- src/components/SomeView.tsx
+cp <上游>/src/components/SomeView.tsx src/components/
+```
+
+注意上游可能把资源文件挪了位置（例如二维码从 `src/assets/` 挪到
+`crates/openrevo-main/ui/assets/`）。**本移植不跟随这类目录重构** ——
+保持 `src/assets/` 下的扁平结构，只取内容，见 §6。
+
+### 4) 验证（缺一不可）
+
+```bash
+npx tsc --noEmit            # 前端类型
+npx vite build              # 前端打包（能抓出资源路径错误）
+
+# 只有改了 Rust 才需要
+cd src-tauri && cargo check --all-targets --features custom-protocol
+```
+
+### 5) 更新基线记录
+
+同步完成后，把 README「📦 源码来源」表里的**基线提交**改成新的 commit，
+并在提交信息里写明同步到哪个版本，方便以后追溯。
+
+```bash
+git log -1 --format=%H origin/dev    # 新基线
+```
