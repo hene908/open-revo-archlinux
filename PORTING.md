@@ -218,34 +218,27 @@ F. 触发同步     TRIGGER(0x767) = (cur & 0x10) | 0x20
 - 功耗上限：`nvidia-smi -pl N`。
 - 核心/显存超频：`nvidia-settings`（X11）或 NVML 写接口，本版未启用。
 
-#### 2.7.1 MUX 切换（`hal/gpumux.rs`）
+#### 2.7.1 显卡模式切换（`hal/gpumode.rs`）
 
-上游通过 WMI/ACPI 直接写 EC 的 MUX 状态位，Linux 无此通道，改为适配用户态工具：
+上游通过 WMI/ACPI 直接写 EC 的 MUX 状态位；Linux 没有这条通道，且同方/机械革命模具的
+MUX 是厂商私有协议，**任何用户态工具都改不了**（`supergfxctl` 只认 ASUS 固件）。
 
-| 工具 | 命令 | 模式名 | 是否真 MUX |
-| :--- | :--- | :--- | :--- |
-| `supergfxctl` | `supergfxctl -m <mode>` | `Integrated` / `Hybrid` / `AsusMuxDgpu` | ✅ 是 |
-| `envycontrol` | `envycontrol -s <mode>` | `integrated` / `hybrid` / `nvidia` | ❌ 仅 PRIME |
+所以本移植只做 PRIME 主 GPU 切换，实现就是执行一条命令：
 
-映射关系（应用层口径 `dgpu/hybrid/igpu`）：
+```rust
+envycontrol -s integrated   // igpu
+envycontrol -s hybrid       // hybrid
+envycontrol -s nvidia       // dgpu
+```
 
-- `supergfxctl`：`igpu→Integrated`、`hybrid→Hybrid`、`dgpu→AsusMuxDgpu`（缺失即报错，不静默降级）
-- `envycontrol`：`igpu→integrated`、`hybrid→hybrid`、`dgpu→nvidia`
+| 要点 | 说明 |
+| :--- | :--- |
+| 权限 | 必须 root；非 root 走 `hal::elevate` 的自建终端授权 |
+| 生效 | **重启**，不存在热切换 |
+| 能力上报 | 装了 `envycontrol` 才报告三种模式可用，否则 `error` 明确说明 |
+| 不做的事 | 不实现 MUX 后端选择、不依赖 `supergfxd` 守护进程 |
 
-能力探测不再用「有独显就算支持」，而是解析 `supergfxctl -S` 的真实输出；
-`get_gpu_mode_info` 的 `capabilities.supports_*` 与 `reason_igpu_unsupported`
-由此派生，前端卡片置灰逻辑才能给出正确原因。
-
-`supergfxd` 守护进程未启动时 `supergfxctl -m` 会报 D-Bus 连接失败，
-`set_mode()` 会识别该错误并追加 `systemctl enable --now supergfxd.service` 提示。
-
-重启策略：`set_gpu_mode(mode, restart)` 的 `restart=true` 时执行 `sync` + `systemctl reboot`；
-被 polkit 拒绝则返回错误（模式已写入，提示手动重启），不谎报成功。
-`supports_hotswitch` 恒为 `false` —— MUX 是固件级开关，不存在热切换。
-
-安装：`scripts/install-gpu-mux.sh` 三级回退（官方仓库 → AUR helper → 手动指引），
-`install-arch.sh` 默认调用；PKGBUILD 中因 `supergfxctl` 属 AUR，只能列 `optdepends`，
-脚本随包安装到 `/usr/lib/open-revo/install-gpu-mux.sh` 并在 `post_install` 中提示。
+> 早期版本有 `supergfxctl` + `envycontrol` 双后端可选，后来删掉了 —— 见 VERIFY.md §4.1。
 
 ### 2.8 显示
 
@@ -408,8 +401,9 @@ gtk3  webkit2gtk-4.1  libayatana-appindicator  librsvg  libxcb
 运行期可选：`power-profiles-daemon`、`bluez-utils`、`xorg-xrandr`、`xset`、
 `wl-clipboard`/`xclip`。
 
-运行期「强烈建议」（由 `scripts/install-gpu-mux.sh` 自动安装）：
-`supergfxctl` + `supergfxd.service`（真 MUX 切换）、`envycontrol`（备选，仅 PRIME）。
+运行期「建议」：`envycontrol`（显卡模式切换，需 root，重启生效）。
+`scripts/install-gpu-mux.sh` 会尝试安装它；`supergfxctl` 只在 ASUS 系机型上有意义，
+本移植不再依赖它。
 二者在 Arch 均属 AUR，因此 PKGBUILD 只列为 `optdepends`，不阻断 `makepkg`。
 
 ---

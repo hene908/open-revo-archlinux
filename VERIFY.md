@@ -118,7 +118,7 @@ bank = addr >> 8 , offset = addr & 0xFF
 | 屏幕亮度 / 刷新率 | ✅ | `backlight` + `xrandr`（X11）；Wayland 下刷新率不可用 |
 | GPU 功耗上限 | ⚠️ | `nvidia-smi -pl`，**需要 root**，普通用户必失败（NVIDIA 不提供用户态授权通道） |
 | GPU 核心/显存超频 | ❌ | 本版未实现（需 NVML 写接口，且 50 系风险高） |
-| 显卡 MUX 切换 | ⚠️ 双后端 | 固件支持三模（dynamic/discrete/integrated），但 **Linux 无工具能切真 MUX**。已提供两条路径：`supergfxctl`（真 MUX，仅 ASUS 系有效）/ `envycontrol`（PRIME 主 GPU，需 root，走 pkexec）。可用 `set_gpu_mux_backend` 选择，`auto` 顺序为 supergfxctl → envycontrol |
+| 显卡模式切换 | ⚠️ 命令切换 | 固件支持三模（dynamic/discrete/integrated），但那是 EC 私有协议，**Linux 无工具能改**。现改为纯命令：`envycontrol -s integrated/hybrid/nvidia` 切 PRIME 主 GPU，需 root（走自建终端授权），**重启生效**。不再有 MUX 后端选择 |
 | 外置水冷机 | ❌ | 机型库 `has_water_cooler = false`，硬件不具备 |
 | 全局热键 | ✅ | evdev 直读 `/dev/input/event*`，需 `input` 组或 udev `uaccess` |
 | 插件系统 | ✅ | 目录扫描 + iframe 承载，与上游同构 |
@@ -128,29 +128,31 @@ bank = addr >> 8 , offset = addr & 0xFF
 
 ---
 
-### 4.1 显卡切换的两条路径（本轮新增）
+### 4.1 显卡模式切换：改成纯命令，不再谈 MUX
 
-Windows 版直接写 EC 的 MUX 状态位，Linux 没这条通道。本项目因此实现**两个可切换的后端**：
+**决策变更记录**：最初实现了 `supergfxctl`（真 MUX）+ `envycontrol`（PRIME）双后端，
+可按偏好选择。后来去掉了 MUX 这一层，原因有三：
 
-| 后端 | 命令 | 模式 | 真 MUX | 权限 | 本机是否有效 |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| `supergfxctl` | `-m <mode>` | `Integrated`/`Hybrid`/`AsusMuxDgpu` | ✅ | polkit + `supergfxd` | ❌ 只认 ASUS 系固件 |
-| `envycontrol` | `-s <mode>` | `integrated`/`hybrid`/`nvidia` | ❌ | **root**（pkexec） | ✅ 可改 PRIME 主 GPU |
+1. 本机（同方模具）的 MUX 是厂商私有 EC 协议，`supergfxctl` 的 `AsusMuxDgpu` 对它无效
+2. 保留"MUX 切换"的说法会让人误以为真的在改硬件开关，实际只是改 PRIME
+3. `supergfxd` 守护进程是额外依赖，对本机毫无收益
 
-选择方式（优先级从高到低）：
+现在只做一件事：**执行 `envycontrol -s <mode>`，改 PRIME 主 GPU，重启生效**。
 
-```bash
-OPENREVO_GPU_BACKEND=envycontrol open-revo      # 环境变量
-# ~/.config/open-revo/config.json: "gpu_mux_backend": "envycontrol"
-invoke('set_gpu_mux_backend', { backend: 'envycontrol' })   # 应用内命令
-```
+| 应用模式 | 命令 | 效果 |
+| :--- | :--- | :--- |
+| `igpu` | `envycontrol -s integrated` | 只用核显，独显断电（省电） |
+| `hybrid` | `envycontrol -s hybrid` | 默认混合，按需调用独显 |
+| `dgpu` | `envycontrol -s nvidia` | 独显作主 GPU（性能优先） |
 
-`auto` 顺序为 `supergfxctl` → `envycontrol`，所以本机不需要手动指定就会落到 envycontrol。
-**指定了但没装会报错而不是静默换人**，避免"以为切了 A 实际走了 B"。
+权限：`envycontrol` **必须 root**。非 root 时程序拉起自建终端，
+在里面打印命令、等你确认、输密码（与 GPU 功耗上限走同一套 `hal::elevate`）。
 
-`envycontrol -s nvidia` 的语义要理解准确：它让 NVIDIA 成为 PRIME 主 GPU（渲染全部走独显），
-**但输出通路仍由固件 MUX 决定**。所以它比默认 hybrid 更接近"独显直连"的体验，
-却不是真正的 MUX 切换 —— 真正的 MUX 只能进 BIOS 改。
+**`nvidia` 模式不是真 MUX 直连。** 它让独显渲染全部画面，但输出通路仍由固件决定。
+真 MUX 只能进 BIOS 改 —— 这一点在界面文案与本文档里都已如实标注。
+
+未安装 `envycontrol` 时：`get_gpu_mode_info` 的 `error` 字段会明确写
+「未安装 envycontrol，显卡模式无法切换」，而不是把三个模式卡片点亮后点了没反应。
 
 ---
 

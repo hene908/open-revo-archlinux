@@ -152,7 +152,7 @@ echo "options ec_sys write_support=1" | sudo tee /etc/modprobe.d/open-revo-ec.co
 | :--- | :--- | :--- |
 | AMD CPU 功耗墙 | `ryzenadj` + `ryzen_smu` | `paru -S ryzenadj`，然后 `sudo modprobe ryzen_smu` |
 | NVIDIA 遥测 / 功耗上限 | `nvidia-utils` | `sudo pacman -S nvidia-utils`（或 `nvidia-open`） |
-| 显卡 MUX 切换 | `supergfxctl` / `envycontrol` | `./scripts/install-gpu-mux.sh` |
+| 显卡模式切换 | `envycontrol` | `paru -S envycontrol`（或 `./scripts/install-gpu-mux.sh`） |
 | 刷新率 / 旋转 | `xorg-xrandr` | `sudo pacman -S xorg-xrandr`（仅 X11） |
 | 关闭屏幕 | `xorg-xset` | `sudo pacman -S xorg-xset` |
 | Wayland 剪贴板 | `wl-clipboard` | `sudo pacman -S wl-clipboard` |
@@ -286,11 +286,24 @@ sudo systemctl restart open-revo-ec-perms.service
 需要 root。程序会弹终端让你输密码 —— 如果没弹出来，检查是否装了终端模拟器
 （`xterm` / `alacritty` / `kitty` / `foot` 任一），或用 `OPENREVO_TERMINAL=xxx` 指定。
 
-### 显卡 MUX 切不了
+### 显卡模式切不了 / 切了没反应
 
-**这是预期行为，不是 bug。** 机械革命/同方模具的 MUX 是厂商私有 EC 协议，
-Linux 下没有工具能切真 MUX（`supergfxctl` 只对 ASUS 生效，`envycontrol` 只改 PRIME）。
-想改只能进 BIOS。详见 [VERIFY.md](VERIFY.md) §4。
+先确认装没装工具：
+
+```bash
+paru -S envycontrol
+envycontrol -q        # 看当前模式
+```
+
+三点注意：
+
+1. **必须重启才生效** —— `envycontrol` 改的是 Xorg/PRIME 配置，不是热切换
+2. **需要 root** —— 程序会弹一个终端窗口让你确认并输密码
+3. **它不是真 MUX 直连** —— `envycontrol -s nvidia` 只是让独显渲染全部画面，
+   输出通路仍由固件决定。真正的 MUX 开关只能进 BIOS 改
+
+如果你想要的是"BIOS 里那个独显直连开关"，Linux 下没有任何工具能做到，
+这不是本项目的缺陷。
 
 ### AMD 功耗墙报错
 

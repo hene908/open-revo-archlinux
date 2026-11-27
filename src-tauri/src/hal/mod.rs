@@ -19,7 +19,7 @@ pub mod ec_rgb;
 pub mod elevate;
 pub mod fan;
 pub mod gpu;
-pub mod gpumux;
+pub mod gpumode;
 pub mod hotkeys;
 pub mod hwmon;
 pub mod modeldb;

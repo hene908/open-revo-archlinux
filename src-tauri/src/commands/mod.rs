@@ -37,7 +37,7 @@ pub fn hardware_controllable(state: &AppState) -> bool {
 pub fn build_hardware_state(state: &AppState) -> Value {
     let (usage, cpu_w) = state.cpu.lock().sample();
     let gpu = state.gpu_cached();
-    let fans = hwmon::fan_rpms();
+    let fans = hwmon::fans();
     let monitors = crate::hal::display::monitors();
     let refresh = monitors
         .iter()
@@ -98,8 +98,8 @@ pub fn build_hardware_state(state: &AppState) -> Value {
         "gpu_power_w": (gpu.power_w * 10.0).round() / 10.0,
         "gpu_vram_mb": gpu.vram_mb,
         "gpu_vram_used_mb": gpu.vram_used_mb,
-        "cpu_fan_rpm": fans.first().copied().unwrap_or(0),
-        "gpu_fan_rpm": fans.get(1).copied().unwrap_or(0),
+        "cpu_fan_rpm": fans.cpu,
+        "gpu_fan_rpm": fans.gpu,
         "refresh_rate": refresh,
         "available_refresh_rates": rates,
         "monitors": monitors,
@@ -113,7 +113,7 @@ pub fn build_hardware_state(state: &AppState) -> Value {
         "is_intel_13_14_gen": false,
         "water_cooler_enabled": state.get_bool("water_cooler_enabled", false),
         "support_flags": {
-            "has_fan_boost": ec_ok || !fans.is_empty(),
+            "has_fan_boost": ec_ok || fans.any(),
             "has_lightbar": rgb,
             "has_win_lock": ec_ok,
             "has_fn_lock": false,

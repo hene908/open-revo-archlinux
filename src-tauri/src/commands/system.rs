@@ -513,13 +513,13 @@ pub fn export_device_diagnostic_report(app: tauri::AppHandle) -> Result<String, 
     let hardware = super::build_hardware_state(&state);
     let capabilities = super::hw::get_model_capabilities(app.clone());
     let fan_table = super::tuning::get_fan_table_status(app.clone());
-    let gpu_mux = crate::hal::gpumux::status_json();
+    let gpu_mode = crate::hal::gpumode::status_json();
     let report = json!({
         "generated_at": crate::state::now_iso(),
         "hardware": hardware,
         "capabilities": capabilities,
         "fan_table": fan_table,
-        "gpu_mux": gpu_mux,
+        "gpu_mode": gpu_mode,
         "ec": {
             "available": ec_available,
             "writable": ec_writable,

@@ -9,7 +9,7 @@
 >
 > **目前只在一台机器上做过构建验证与静态检查，Linux 侧的功能全部没有在真机上跑过。**
 > 未经测试的包括但不限于：EC 读写、风扇曲线、键盘灯、全局热键、`ryzenadj` 写入、
-> 提权终端、显卡 MUX。请先读 [🧪 验证状态](#-验证状态设备与已验证范围)，再决定是否装到你的机器上。
+> 提权终端、显卡模式切换。请先读 [🧪 验证状态](#-验证状态设备与已验证范围)，再决定是否装到你的机器上。
 
 **📥 [安装教程 INSTALL.md](INSTALL.md)** ｜ 📦 [源码来源](#-源码来源重要) ｜ ✨ [功能状态](#-功能状态) ｜ 🧪 [验证状态](#-验证状态设备与已验证范围) ｜ 🏗️ [架构](#-架构)
 
@@ -102,7 +102,7 @@
 | 全局热键 | `WH_KEYBOARD_LL` 钩子 | evdev `/dev/input/event*` |
 | 自启动 | 注册表 Run | XDG `~/.config/autostart` |
 | 托盘 | `Shell_NotifyIcon` | Tauri tray（libayatana-appindicator） |
-| 显卡 MUX | EC 私有协议 | `supergfxctl` / `envycontrol`（**都有局限**） |
+| 显卡模式 | EC 私有 MUX 协议 | `envycontrol -s` 改 PRIME 主 GPU（**不动固件 MUX**） |
 | 水冷机 BLE | WinRT GATT | BlueZ（需机型 UUID） |
 
 完整逐条映射、能力边界与机型适配方法见 **[PORTING.md](PORTING.md)**。
@@ -125,7 +125,7 @@
 | 风扇曲线（EC 表） | ⚠️ | 协议已完整实现，**需配置机型的 EC bank 寄存器** |
 | GPU 功耗上限 | ⚠️ | 自动拉起终端授权（`sudo`），详见 FAQ |
 | GPU 核心/显存超频 | ❌ | 未实现（50 系风险高） |
-| 显卡 MUX 切换 | ⚠️ | 双后端，但同方模具**没有工具能切真 MUX**，见 [VERIFY.md](VERIFY.md) §4 |
+| 显卡模式切换 | ⚠️ | 执行 `envycontrol -s` 命令改 PRIME 主 GPU，**重启生效**；不动固件 MUX |
 | 外置水冷机 | ❌ | 扫描可用，GATT 指令未配置 |
 | BIOS 高级菜单 / NVRAM | ❌ | 明确不提供，直写 NVRAM 风险过高 |
 | MiniLED 局域控光 | ❌ | 厂商私有 ACPI |
@@ -154,8 +154,8 @@
 │  │  ec_rgb.rs  EC 单区灯控（同方原生通道）           │  │
 │  │  fan.rs     EC RAM 风扇表（96 字节 + 锁存时序）   │  │
 │  │  elevate.rs 提权：自建终端 + sudo 授权            │  │
-│  │  modeldb.rs 机型库（出厂瓦数 / 键盘 / MUX 能力）  │  │
-│  │  gpumux.rs  MUX 双后端（supergfxctl / envycontrol）│ │
+│  │  modeldb.rs 机型库（出厂瓦数 / 键盘 / 显卡能力）  │  │
+│  │  gpumode.rs 显卡模式切换（envycontrol 命令）      │ │
 │  │  hwmon.rs   温度 / 风扇 / 频率 / RAPL 采样        │  │
 │  │  sysfs.rs   电池 / 背光 / platform_profile        │  │
 │  │  gpu.rs     nvidia-smi 遥测与功耗                 │  │
@@ -194,7 +194,7 @@ open-revo-archlinux/
 │       ├── hal/                # Linux 硬件抽象层
 │       └── commands/           # 233 个 Tauri 命令
 ├── packaging/                  # PKGBUILD / .desktop / udev / systemd / 权限脚本
-├── scripts/                    # 安装、MUX 工具、EC 快照
+├── scripts/                    # 安装、显卡模式工具、EC 快照
 ├── VERIFY.md                   # 实机核查报告（必读）
 └── PORTING.md                  # 逐条移植对照与技术细节
 ```
@@ -276,14 +276,14 @@ cd src-tauri && cargo build --release --features custom-protocol
 4. 全局热键（evdev 事件解析）
 5. `ryzenadj` 功耗墙写入
 6. 提权终端拉起（`xterm` / `alacritty` / `kitty` 等适配）
-7. 显卡 MUX 切换（两个后端）
+7. 显卡模式切换（`envycontrol` 命令）
 8. 电池阈值、`platform_profile`、背光节点是否存在于目标机型
 9. 托盘图标、单实例锁、XDG 自启动
 10. 整个程序在 Arch 上的构建（`PKGBUILD` 从未真正跑过 `makepkg`）
 
 ### 已知的功能缺口
 
-- **同方模具的 MUX 无法在 Linux 切换** —— 固件支持三模，但没有工具能切（详见 VERIFY.md）
+- **固件 MUX 无法在 Linux 切换** —— 机型库显示支持三模，但那是 EC 私有协议，Linux 下没有工具能改，只能进 BIOS。本项目只做 PRIME 主 GPU 切换（详见 VERIFY.md）
 - **风扇曲线需要机型专属的 EC bank 寄存器**，未实测出偏移前不可用
 - **AMD 功耗墙依赖 `ryzenadj` + `ryzen_smu` 内核模块**，装不上就不可用
 
@@ -302,7 +302,7 @@ cd src-tauri && cargo build --release --features custom-protocol
 
 1. **本软件为非官方移植，与机械革命 / 同方 / NVIDIA 无任何关联。**
 2. **尚未完成彻底验证。** 仅在上述单台设备上做过构建与静态检查，Linux 功能未经真机运行。因使用本软件造成的**任何硬件损坏、数据丢失、系统无法启动**，作者不承担责任。
-3. 涉及 **EC 寄存器写入、风扇曲线、功耗墙、显卡 MUX** 的操作具有风险。写错寄存器可能导致风扇失控、黑屏、无法开机（需拔电池放电）。**请自行承担风险，操作前先备份、先小步验证。**
+3. 涉及 **EC 寄存器写入、风扇曲线、功耗墙、显卡模式切换** 的操作具有风险。写错寄存器可能导致风扇失控、黑屏、无法开机（需拔电池放电）。**请自行承担风险，操作前先备份、先小步验证。**
 4. 调整功耗与风扇前请确认散热能力，长时间超限运行可能缩短硬件寿命。
 5. 本项目**不提供任何形式的担保**，包括但不限于适销性与特定用途适用性。
 

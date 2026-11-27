@@ -526,18 +526,18 @@ pub fn get_gpu_mode_info(app: tauri::AppHandle) -> Value {
     let gpu = state.gpu_cached();
     let has_dgpu = gpu.present;
     let gpu_name = gpu.name.clone();
-    let mux = crate::hal::gpumux::status_json();
+    let tool = crate::hal::gpumode::status_json();
 
-    // 支持的模式：由 supergfxctl -S 的真实能力决定，而不是"有独显就算支持"
-    let supported: Vec<String> = mux["supported_app_modes"]
+    // 支持的模式由工具是否安装决定 —— 不装工具就老老实实说切不了
+    let supported: Vec<String> = tool["supported_app_modes"]
         .as_array()
         .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
         .unwrap_or_default();
-    let tool_ready = mux["installed"].as_bool().unwrap_or(false);
+    let tool_ready = tool["installed"].as_bool().unwrap_or(false);
     let supports = |m: &str| has_dgpu && supported.iter().any(|s| s.as_str() == m);
 
-    // 当前模式：优先工具上报的真实状态，退化为 PRIME 推断
-    let mode = mux["current_mode"]
+    // 当前模式：工具上报优先，读不到就用 PRIME 状态推断
+    let mode = tool["current_mode"]
         .as_str()
         .map(|s| s.to_string())
         .unwrap_or_else(gpu::prime_mode);
@@ -556,8 +556,7 @@ pub fn get_gpu_mode_info(app: tauri::AppHandle) -> Value {
         Value::String("未检测到独立显卡，本机为纯核显架构".into())
     } else if !tool_ready {
         Value::String(
-            "未安装 supergfxctl / envycontrol，显卡模式无法切换。请运行：sudo ./scripts/install-gpu-mux.sh"
-                .into(),
+            "未安装 envycontrol，显卡模式无法切换。请运行：paru -S envycontrol".into(),
         )
     } else {
         Value::Null
@@ -566,9 +565,9 @@ pub fn get_gpu_mode_info(app: tauri::AppHandle) -> Value {
     let reason_igpu = if supports("igpu") {
         Value::Null
     } else if !tool_ready {
-        Value::String("需要先安装 MUX 切换工具".into())
+        Value::String("需要先安装 envycontrol".into())
     } else {
-        Value::String("当前固件未开放核显模式（BIOS 无 MUX 或无 eDP 切换能力）".into())
+        Value::String("envycontrol 未报告该模式可用".into())
     };
 
     json!({
@@ -581,10 +580,10 @@ pub fn get_gpu_mode_info(app: tauri::AppHandle) -> Value {
         "cpu_name": sysfs::cpu_model(),
         "hardware_read": true,
         "error": error,
-        // 额外字段：前端 TS 接口未声明，但便于诊断面板/插件读取
-        "mux": mux,
-        // 机型库声明本机固件支持的 MUX 模式（不代表 Linux 上有工具能切）
-        "model_mux_modes": crate::hal::modeldb::gpu_mux_modes(),
+        // 工具状态（前端 TS 接口未声明，便于诊断面板/插件读取）
+        "tool_status": tool,
+        // 机型库声明的固件级显卡能力（仅供参考，Linux 上没有工具能改固件 MUX）
+        "model_gpu_modes": crate::hal::modeldb::gpu_mux_modes(),
         "capabilities": {
             "supports_dgpu": supports("dgpu"),
             "supports_hybrid": supports("hybrid"),
@@ -597,7 +596,7 @@ pub fn get_gpu_mode_info(app: tauri::AppHandle) -> Value {
             "gpu_name": gpu_name,
             "is_safety_locked": false,
             "user_unlocked": false,
-            // MUX 是固件级开关，任何情况下都必须重启生效，不存在热切换
+            // 改 PRIME 主 GPU 必须重启生效，不存在热切换
             "supports_hotswitch": false,
             "acpi_igpu_active": !has_dgpu,
         },
@@ -607,41 +606,24 @@ pub fn get_gpu_mode_info(app: tauri::AppHandle) -> Value {
 /// 切换显卡模式。
 ///
 /// 前端调用：`invoke('set_gpu_mode', { mode, restart })`
-/// 真实工作在 `hal::gpumux`：优先 supergfxctl（真 MUX），退化到 envycontrol（PRIME 卸载）。
-/// 切换显卡模式。
 ///
-/// 前端调用：`invoke('set_gpu_mode', { mode, restart })`
-/// 可额外传 `backend`（`supergfxctl` / `envycontrol`）指定走哪条路径；
-/// 不传则按用户偏好（配置项 `gpu_mux_backend` / 环境变量 `OPENREVO_GPU_BACKEND`），
-/// 再不行就自动按 supergfxctl → envycontrol 的顺序尝试。
+/// 实现就是执行一条 `envycontrol -s <mode>` 命令（非 root 时走自建终端授权）。
+/// 不再有 supergfxctl / MUX 分支 —— 详见 `hal::gpumode` 的模块注释。
+///
+/// 切换后**必须重启才生效**，这是 envycontrol 的机制，不是热切换。
 #[tauri::command]
 pub fn set_gpu_mode(
     mode: String,
     restart: Option<bool>,
-    backend: Option<String>,
     app: tauri::AppHandle,
 ) -> Result<Value, String> {
-    if !crate::hal::gpumux::APP_MODES.contains(&mode.as_str()) {
+    if !crate::hal::gpumode::APP_MODES.contains(&mode.as_str()) {
         return Err(format!("未知显卡模式: {mode}（可选 dgpu / hybrid / igpu）"));
     }
 
-    // 解析显式后端；给了但名字不合法要报错，不能悄悄忽略
-    let chosen = match backend.as_deref() {
-        None | Some("") | Some("auto") => None,
-        Some(name) => Some(crate::hal::gpumux::Tool::from_name(name).ok_or_else(|| {
-            format!("未知显卡后端: {name}（可选 auto / supergfxctl / envycontrol）")
-        })?),
-    };
-
-    let (tool, real_mux) = crate::hal::gpumux::set_mode_with(&mode, chosen)?;
+    crate::hal::gpumode::set_mode(&mode)?;
     st(&app).invalidate_gpu();
     let info = get_gpu_mode_info(app.clone());
-
-    let flavour = if real_mux {
-        "真 MUX 直连"
-    } else {
-        "PRIME 主 GPU 切换（不改固件 MUX，输出通路仍由固件决定）"
-    };
 
     if restart.unwrap_or(false) {
         let _ = Command::new("sync").status();
@@ -652,9 +634,7 @@ pub fn set_gpu_mode(
             .unwrap_or(false);
         if !ok {
             return Err(format!(
-                "已通过 {} 写入「{mode}」（{flavour}），但自动重启被拒绝（缺少 polkit 授权）。\
-                 请手动重启使模式生效。",
-                tool.bin()
+                "已写入「{mode}」（PRIME 主 GPU 切换），但自动重启被拒绝。请手动重启使模式生效。"
             ));
         }
     }
@@ -666,49 +646,14 @@ pub fn set_gpu_mode(
 pub fn hot_switch_gpu_mode(
     target_mode: String,
     restart: Option<bool>,
-    backend: Option<String>,
     app: tauri::AppHandle,
 ) -> Result<Value, String> {
-    set_gpu_mode(target_mode, restart, backend, app)
+    set_gpu_mode(target_mode, restart, app)
 }
 
-/// MUX 工具自检：是否安装、是否真 MUX、守护进程状态、支持的模式。
-/// 供诊断报告与安装后验证使用。
 #[tauri::command]
-pub fn get_gpu_mux_tool_status() -> Value {
-    crate::hal::gpumux::status_json()
-}
-
-/// 可选后端列表（供「第二选择」用）。
-#[tauri::command]
-pub fn get_gpu_mux_backends() -> Value {
-    crate::hal::gpumux::status_json()
-}
-
-/// 设置首选后端：`auto` / `supergfxctl` / `envycontrol`。
-///
-/// 写进配置项 `gpu_mux_backend`，同时更新进程内缓存与诊断可见状态。
-#[tauri::command]
-pub fn set_gpu_mux_backend(backend: String, app: tauri::AppHandle) -> Result<Value, String> {
-    let state = st(&app);
-    let name = backend.trim().to_lowercase();
-    let pref = if name.is_empty() || name == "auto" {
-        None
-    } else {
-        Some(
-            crate::hal::gpumux::Tool::from_name(&name)
-                .ok_or_else(|| format!("未知显卡后端: {backend}（可选 auto / supergfxctl / envycontrol）"))?,
-        )
-    };
-    // 指定了后端但没装 → 明确报错，避免用户以为切了 A 实际走了 B
-    if let Some(t) = pref {
-        if !crate::hal::gpumux::is_installed(t) {
-            return Err(format!("后端 {} 未安装，请先安装或改回 auto", t.bin()));
-        }
-    }
-    crate::hal::gpumux::set_preferred(pref);
-    state.set("gpu_mux_backend", Value::String(if name.is_empty() { "auto".into() } else { name }));
-    Ok(crate::hal::gpumux::status_json())
+pub fn get_gpu_mode_tool_status() -> Value {
+    crate::hal::gpumode::status_json()
 }
 
 #[tauri::command]

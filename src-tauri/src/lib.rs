@@ -126,17 +126,6 @@ pub fn run() {
                 eprintln!("[tray] 初始化失败（可能缺少 libayatana-appindicator）: {e}");
             }
 
-            // 显卡后端偏好：环境变量 > 配置项 > 自动
-            {
-                let st = app.state::<AppState>();
-                let pref = hal::gpumux::preferred_from_env().or_else(|| {
-                    st.get("gpu_mux_backend")
-                        .and_then(|v| v.as_str().map(|s| s.to_string()))
-                        .and_then(|s| hal::gpumux::Tool::from_name(&s))
-                });
-                hal::gpumux::set_preferred(pref);
-            }
-
             // 全局热键（evdev）：命中后广播到前端
             let handle = app.handle().clone();
             let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -194,9 +183,7 @@ pub fn run() {
             commands::hw::get_gpu_mode_info,
             commands::hw::set_gpu_mode,
             commands::hw::hot_switch_gpu_mode,
-            commands::hw::get_gpu_mux_tool_status,
-            commands::hw::get_gpu_mux_backends,
-            commands::hw::set_gpu_mux_backend,
+            commands::hw::get_gpu_mode_tool_status,
             commands::hw::set_experimental_igpu_unlock,
             commands::hw::get_gpu_tuning_capabilities,
             commands::hw::get_cpu_freq_info,
