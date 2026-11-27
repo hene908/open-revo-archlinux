@@ -1,0 +1,121 @@
+// OpenRevo Slint 挂件示例 —— 实时遥测小卡片
+//
+// 由 `openrevo-widget` 在运行时加载并渲染（不是编译期嵌入）。
+// 属性由主程序通过 stdin 注入 JSON 来更新，字段名与
+// `hardware-state-updated` 事件的 payload 一致。
+//
+// 运行方式（在移植版控制台里）：
+//   invoke('launch_slint_widget', { path: '<仓库>/widgets/slint-demo/widget.slint' })
+//
+// 或手动单独跑：
+//   echo '{"cpu_temp":62,"cpu_fan_rpm":2800,"cpu_power_w":45.5}' | openrevo-widget widgets/slint-demo/widget.slint
+
+export component MainWindow inherits Window {
+    title: "OpenRevo 遥测挂件";
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+    width: 300px;
+    height: 104px;
+    default-font-size: 12px;
+
+    // 这些属性由宿主注入；初始值只是占位
+    in-out property <int> cpu_temp: 0;
+    in-out property <int> cpu_fan_rpm: 0;
+    in-out property <float> cpu_power_w: 0.0;
+    in-out property <int> gpu_temp: 0;
+    in-out property <bool> fan_boost: false;
+
+    // 整张卡片都能拖动
+    WindowMoveArea {
+        width: 100%;
+        height: 100%;
+    }
+
+    Rectangle {
+        border-radius: 14px;
+        border-width: 1px;
+        border-color: #2a3441;
+        background: #0d1117ee;
+
+        VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+
+            // ── 顶部：标题 + 状态点 ──
+            HorizontalLayout {
+                alignment: space-between;
+
+                Text {
+                    text: "CPU";
+                    color: #94a3b8;
+                    font-size: 11px;
+                    font-weight: 700;
+                    letter-spacing: 1px;
+                }
+
+                HorizontalLayout {
+                    spacing: 5px;
+                    alignment: end;
+                    Rectangle {
+                        width: 7px;
+                        height: 7px;
+                        border-radius: 4px;
+                        background: fan_boost ? #ef4444 : #10b981;
+                    }
+                    Text {
+                        text: fan_boost ? "强冷" : "常规";
+                        color: fan_boost ? #ef4444 : #10b981;
+                        font-size: 10px;
+                        font-weight: 600;
+                    }
+                }
+            }
+
+            // ── 主数值：温度 ──
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                Text {
+                    text: cpu_temp > 0 ? cpu_temp : "--";
+                    color: cpu_temp >= 90 ? #ef4444 : (cpu_temp >= 75 ? #f59e0b : #f8fafc);
+                    font-size: 34px;
+                    font-weight: 800;
+                }
+                Text {
+                    text: "°C";
+                    color: #64748b;
+                    font-size: 14px;
+                    vertical-alignment: bottom;
+                }
+            }
+
+            // ── 底部：风扇 + 功耗 ──
+            HorizontalLayout {
+                spacing: 14px;
+
+                HorizontalLayout {
+                    spacing: 4px;
+                    Text { text: "风扇"; color: #64748b; font-size: 11px; }
+                    Text {
+                        text: cpu_fan_rpm > 0 ? "\{cpu_fan_rpm} RPM" : "--";
+                        color: #cbd5e1;
+                        font-size: 11px;
+                        font-weight: 600;
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 4px;
+                    Text { text: "功耗"; color: #64748b; font-size: 11px; }
+                    Text {
+                        text: cpu_power_w > 0 ? "\{round(cpu_power_w * 10.0) / 10.0} W" : "--";
+                        color: #cbd5e1;
+                        font-size: 11px;
+                        font-weight: 600;
+                    }
+                }
+            }
+        }
+    }
+}

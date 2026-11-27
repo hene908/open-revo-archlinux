@@ -26,3 +26,4 @@ pub mod modeldb;
 pub mod registry;
 pub mod rgb;
 pub mod sysfs;
+pub mod widgets;

@@ -283,6 +283,72 @@ struct input_event { struct timeval time; __u16 type; __u16 code; __s32 value; }
 > 因此 **只能在 Linux 目标上编译**，不支持在 Windows 上 `cargo check`
 > （校验时需临时把这两处打桩）。
 
+### 2.12 Slint 挂件运行时（`src-tauri/widget/` + `hal/widgets.rs`）
+
+上游用 **Slint 原生窗口**跑桌面挂件（0 WebView 内存开销），本移植把这套机制也搬过来了。
+
+#### 为什么必须是独立进程
+
+Slint 的事件循环要**独占主线程**，而 Tauri 也占着主线程 —— 同一个进程里没法同时跑两个
+事件循环。所以拆成两个二进制：
+
+```
+open-revo（Tauri 主程序）  ── fork ──▶  openrevo-widget（Slint 进程）
+        │                                      │
+        └──── stdin 每 2 秒一行 JSON ─────────▶ 注入为挂件属性
+```
+
+好处：挂件崩了不影响主界面；主界面退出时能级联清理，不留孤儿进程。
+
+#### 运行器（`src-tauri/widget/src/main.rs`，约 180 行）
+
+```bash
+openrevo-widget <路径.slint> [--title 标题]
+```
+
+- 用 `slint-interpreter` **运行时加载** `.slint`（不是编译期嵌入），所以用户可以直接改样式文件
+- 软件渲染 + winit 后端，不拉 OpenGL / Skia，X11 / Wayland / Windows 都能跑
+- 从 stdin 读 JSON 行，每个键**同时**按 `snake_case` 和 `kebab-case` 注入属性
+  （Slint 里两种写法都合法，不该让挂件作者纠结）
+- `{"action":"quit"}` 优雅退出
+- 启动时向 stdout 打一行 `{"ready":true}` 供父进程确认
+
+> `slint-interpreter` 1.19 把 `ComponentCompiler` 标了 deprecated，
+> 但它建议的替代品 `Compiler` 没有 `build_from_path` / `diagnostics`，API 不兼容，
+> 所以仍用 `ComponentCompiler` 并 `#![allow(deprecated)]`。
+
+#### 主程序侧（`hal/widgets.rs`）
+
+| 函数 | 作用 |
+| :--- | :--- |
+| `launch(path)` | 找可执行文件 → 起子进程 → 接管 stdin，返回 PID |
+| `broadcast(state)` | 每 2 秒把 `build_hardware_state` 的 JSON 写给所有挂件，顺手回收已退出的 |
+| `close(pid)` | 先发 `quit`，1 秒内没退就强杀 |
+| `close_all()` | 挂在 `RunEvent::Exit` 上，避免孤儿进程 |
+
+可执行文件查找顺序：主程序同目录 → `PATH` → 源码树 `target/{release,debug}`。
+
+#### 对外命令
+
+```js
+await invoke('launch_slint_widget', { path: '/path/to/widget.slint' })  // → PID
+await invoke('list_slint_widgets')                                       // → [{pid, path}]
+await invoke('close_slint_widget', { pid })                              // → bool
+```
+
+#### 示例挂件
+
+`widgets/slint-demo/widget.slint` —— 300×104 的遥测卡片，显示 CPU 温度 / 风扇 / 功耗。
+属性名与 `hardware-state-updated` 的 payload 一致，所以挂件作者不用记另一套字段。
+
+#### 与上游的差异
+
+| 上游 | 本移植 |
+| :--- | :--- |
+| 支持 Win32 父窗口嵌入（`--embed <hwnd>`） | 只做独立窗口（Linux 没有对应机制） |
+| 通过 `openrevo-core` 直接读硬件 | 由主程序经 stdin 喂数据，挂件不碰硬件 |
+| 支持点击穿透 / 置顶锁定（Win32 API） | 依赖 `.slint` 里的 `always-on-top` 声明 |
+
 ### 2.11 提权通道（`hal/elevate.rs`）
 
 需要 root 的写操作（目前只有 GPU 功耗上限 `nvidia-smi -pl`）统一走这个模块。

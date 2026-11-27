@@ -74,10 +74,13 @@ pnpm build
 echo "==> 构建 Rust 后端（release）"
 # --features custom-protocol 不能省：缺了它 tauri 判定为 dev 模式，
 # 前端资源不嵌入二进制，装出来的程序窗口空白。
-cargo build --release --features custom-protocol --manifest-path src-tauri/Cargo.toml
+cargo build --release --features custom-protocol -p open-revo --manifest-path src-tauri/Cargo.toml
+# Slint 挂件运行器（独立二进制）
+cargo build --release -p openrevo-widget --manifest-path src-tauri/Cargo.toml
 
 echo "==> 安装文件到 $PREFIX"
 sudo install -Dm755 "$ROOT/src-tauri/target/release/open-revo" "$PREFIX/bin/open-revo"
+sudo install -Dm755 "$ROOT/src-tauri/target/release/openrevo-widget" "$PREFIX/bin/openrevo-widget"
 sudo install -Dm644 "$ROOT/packaging/open-revo.desktop" "$PREFIX/share/applications/open-revo.desktop"
 sudo install -Dm644 "$ROOT/src-tauri/icons/128x128.png" "$PREFIX/share/pixmaps/open-revo.png"
 sudo install -Dm644 "$ROOT/packaging/99-open-revo.rules" /etc/udev/rules.d/99-open-revo.rules

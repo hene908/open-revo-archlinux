@@ -60,7 +60,8 @@ sudo ./scripts/install-arch.sh
 1. 用 `pacman` 装构建依赖（`base-devel` / `rust` / `nodejs` / `pnpm` / GTK / WebKitGTK 等）
 2. 构建前端（`pnpm build`）
 3. 构建 Rust 后端（`cargo build --release --features custom-protocol`）
-4. 安装到 `/usr/local`（二进制、desktop 文件、图标、udev 规则、systemd 单元）
+4. 安装到 `/usr/local`（**两个二进制**：`open-revo` 主程序 + `openrevo-widget` Slint 挂件运行器，
+   以及 desktop 文件、图标、udev 规则、systemd 单元）
 5. 启用 `open-revo-ec-perms.service` 权限服务
 6. 检测到 AMD CPU 时尝试安装 `ryzenadj`
 

@@ -41,14 +41,18 @@ build() {
   pnpm build
   # --features custom-protocol 不能省：缺了它 tauri 会被判定为 dev 模式，
   # 前端资源不会嵌入二进制，装出来的程序窗口是空白的。
-  cargo build --release --features custom-protocol \
+  cargo build --release --features custom-protocol -p open-revo \
     --manifest-path src-tauri/Cargo.toml --locked 2>/dev/null \
-    || cargo build --release --features custom-protocol \
+    || cargo build --release --features custom-protocol -p open-revo \
     --manifest-path src-tauri/Cargo.toml
+  # Slint 挂件运行器：独立二进制，不能带 custom-protocol（那是主程序的特性）
+  cargo build --release -p openrevo-widget --manifest-path src-tauri/Cargo.toml
 }
 
 package() {
   install -Dm755 "$startdir/src-tauri/target/release/open-revo" "$pkgdir/usr/bin/open-revo"
+  # Slint 挂件运行器必须和主程序放同一目录，主程序按「同级目录」查找它
+  install -Dm755 "$startdir/src-tauri/target/release/openrevo-widget" "$pkgdir/usr/bin/openrevo-widget"
   install -Dm644 "$startdir/packaging/open-revo.desktop" "$pkgdir/usr/share/applications/open-revo.desktop"
   install -Dm644 "$startdir/src-tauri/icons/128x128.png" "$pkgdir/usr/share/pixmaps/open-revo.png"
   install -Dm644 "$startdir/packaging/99-open-revo.rules" "$pkgdir/usr/lib/udev/rules.d/99-open-revo.rules"

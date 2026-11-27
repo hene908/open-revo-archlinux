@@ -9,6 +9,7 @@ pub mod lighting;
 pub mod plugin;
 pub mod system;
 pub mod tuning;
+pub mod widgets;
 pub mod water;
 pub mod window;
 

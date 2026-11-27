@@ -1,0 +1,25 @@
+[package]
+name = "openrevo-widget"
+version = "0.1.0"
+edition = "2021"
+description = "Slint 原生挂件运行器 —— 运行时加载 .slint，从 stdin 接收遥测"
+license = "GPL-3.0-or-later"
+
+[[bin]]
+name = "openrevo-widget"
+path = "src/main.rs"
+
+[dependencies]
+# 与上游 openrevo-widget 保持一致的最小特性集：
+# 软件渲染 + winit 后端，不拉 OpenGL / Skia，跨 X11 / Wayland / Windows 都能跑
+slint = { version = "1", default-features = false, features = [
+    "std",
+    "backend-winit",
+    "renderer-software",
+    "compat-1-2",
+] }
+slint-interpreter = { version = "1", default-features = false, features = [
+    "compat-1-2",
+] }
+serde_json = "1.0"
+spin_on = "0.1"

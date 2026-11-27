@@ -43,3 +43,9 @@ lto = "thin"
 codegen-units = 16
 panic = "abort"
 strip = true
+
+# Slint 挂件运行器是独立二进制（Slint 事件循环独占主线程，不能和 Tauri 同进程）。
+# 放进 workspace 是为了共用一份 Cargo.lock 和 target 目录。
+[workspace]
+members = ["widget"]
+resolver = "2"

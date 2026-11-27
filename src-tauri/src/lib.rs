@@ -142,6 +142,8 @@ pub fn run() {
                     let state = tick.state::<AppState>();
                     commands::build_hardware_state(&state)
                 };
+                // Slint 原生挂件也要吃同一帧遥测
+                crate::hal::widgets::broadcast(&snapshot);
                 let _ = tick.emit("hardware-state-updated", snapshot);
             });
 
@@ -330,6 +332,9 @@ pub fn run() {
             commands::system::get_cloud_icc_identity,
             commands::system::fetch_cloud_icc_profile,
             // ── 插件 / 监听器 / 快捷键 / 挂件 ──
+            commands::widgets::launch_slint_widget,
+            commands::widgets::close_slint_widget,
+            commands::widgets::list_slint_widgets,
             commands::plugin::get_custom_plugins,
             commands::plugin::reload_plugins,
             commands::plugin::set_custom_plugin_enabled,
@@ -387,6 +392,12 @@ pub fn run() {
             commands::window::toggle_maximize_window,
             commands::window::toggle_screen_flip,
         ])
-        .run(tauri::generate_context!())
-        .expect("OpenRevo 启动失败");
+        .build(tauri::generate_context!())
+        .expect("OpenRevo 启动失败")
+        .run(|_app, event| {
+            // 主程序退出时把 Slint 挂件一起收掉，避免留下孤儿进程
+            if let tauri::RunEvent::Exit = event {
+                crate::hal::widgets::close_all();
+            }
+        });
 }

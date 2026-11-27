@@ -131,6 +131,7 @@
 | MiniLED 局域控光 | ❌ | 厂商私有 ACPI |
 | 屏幕 ICC 校色 | ❌ | 未接入，建议用 `colord` |
 | 插件 / 监听器 / 热键注册 | ✅ | 存储 + evdev 派发 |
+| **Slint 原生挂件** | ✅ | 独立进程渲染任意 `.slint`，遥测经 stdin 注入，不占 WebView 内存 |
 
 > 完整的逐项核查（含依据与实测数据）见 **[VERIFY.md](VERIFY.md)**。
 
@@ -159,6 +160,7 @@
 │  │  hwmon.rs   温度 / 风扇 / 频率 / RAPL 采样        │  │
 │  │  sysfs.rs   电池 / 背光 / platform_profile        │  │
 │  │  gpu.rs     nvidia-smi 遥测与功耗                 │  │
+│  │  widgets.rs Slint 挂件进程管理                   │  │
 │  │  hotkeys.rs evdev 全局热键                       │  │
 │  │  cooler.rs  水冷机 BLE                           │  │
 │  └────────────────────────────────────────────────┘  │
@@ -188,11 +190,13 @@ open-revo-archlinux/
 │   ├── config/
 │   │   ├── ec_registry.json    # EC 寄存器表（编译期嵌入）
 │   │   └── models.json         # 机型库，30 个模具的出厂参数
+│   ├── widget/                 # openrevo-widget：Slint 挂件运行器（独立二进制）
 │   └── src/
 │       ├── lib.rs              # 入口：窗口 / 托盘 / 单实例 / 命令注册
 │       ├── state.rs            # 全局状态 + XDG 配置持久化
 │       ├── hal/                # Linux 硬件抽象层
 │       └── commands/           # 233 个 Tauri 命令
+├── widgets/slint-demo/         # Slint 挂件示例（.slint）
 ├── packaging/                  # PKGBUILD / .desktop / udev / systemd / 权限脚本
 ├── scripts/                    # 安装、显卡模式工具、EC 快照
 ├── VERIFY.md                   # 实机核查报告（必读）
